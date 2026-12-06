@@ -6,9 +6,27 @@
   var hasGsap=!!(window.gsap&&window.ScrollTrigger)&&!reduce;
   if(hasGsap)root.classList.add('gsap');
   window.AG={reduce:reduce,fine:fine,hasGsap:hasGsap};
+  if(!hasGsap)root.classList.remove('nav-enter');
+  /* safety net: never leave the page intro hidden if the motion layer is slow or fails */
+  setTimeout(function(){root.classList.add('hero-in')},4500);
 
   /* ---------- language ---------- */
   function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v)}catch(e){return null}}
+  /* the chosen language also travels in the URL (?lang=en): storage can be empty or late inside preview frames */
+  function urlLang(){try{var q=new URLSearchParams(location.search).get('lang');return q==='en'||q==='ar'?q:null}catch(e){return null}}
+  function withLang(href,lang){
+    var hash='',i=href.indexOf('#');if(i>-1){hash=href.slice(i);href=href.slice(0,i)}
+    href=href.replace(/\?lang=(en|ar)$/,'');
+    return href+(lang==='en'?'?lang=en':'')+hash;
+  }
+  function syncLinks(lang){
+    document.querySelectorAll('a[href]').forEach(function(a){
+      var h=a.getAttribute('href');
+      if(/^[\w-]+\.html(\?lang=(en|ar))?(#[\w-]+)?$/.test(h))a.setAttribute('href',withLang(h,lang));
+    });
+    try{var u=withLang(location.pathname.split('/').pop()||'index.html',lang);var full=location.pathname.replace(/[^\/]*$/,'')+u.split('#')[0]+location.hash;
+      if(full!==location.pathname+location.search+location.hash)history.replaceState(history.state,'',full)}catch(e){}
+  }
   function applyLang(lang){
     root.lang=lang; root.dir=lang==='ar'?'rtl':'ltr';
     document.querySelectorAll('[data-en]').forEach(function(el){
@@ -23,10 +41,13 @@
     var t=document.querySelector('title');
     if(t&&t.dataset.en){ if(t.dataset.ar===undefined)t.dataset.ar=t.textContent; t.textContent=lang==='en'?t.dataset.en:t.dataset.ar; }
     document.querySelectorAll('.lang').forEach(function(b){b.textContent=lang==='en'?'ع':'EN';b.setAttribute('aria-label',lang==='en'?'التبديل إلى العربية':'Switch to English')});
+    syncLinks(lang);
     document.dispatchEvent(new CustomEvent('langchange',{detail:lang}));
   }
-  var lang=store('ag-lang')||'ar';
+  var lang=urlLang()||store('ag-lang')||(root.lang==='en'?'en':'ar');
+  if(urlLang())store('ag-lang',lang);
   applyLang(lang);
+  root.classList.remove('lang-pending');
   document.querySelectorAll('.lang').forEach(function(b){b.addEventListener('click',function(){lang=lang==='ar'?'en':'ar';store('ag-lang',lang);applyLang(lang)})});
 
   /* ---------- loader ---------- */
@@ -76,23 +97,9 @@
   }else if(!location.hash){window.scrollTo(0,0);window.addEventListener('load',function(){window.scrollTo(0,0)})}
   window.addEventListener('pagehide',function(){try{sessionStorage.setItem(yKey,String(Math.round(window.scrollY)))}catch(e){}});
   var here=(location.pathname.split('/').pop()||'index.html');
-  document.querySelectorAll('.nav-links a').forEach(function(a){if(a.getAttribute('href')===here){a.classList.add('active');a.setAttribute('aria-current','page')}});
+  document.querySelectorAll('.nav-links a').forEach(function(a){if(a.getAttribute('href').split(/[?#]/)[0]===here){a.classList.add('active');a.setAttribute('aria-current','page')}});
 
-  /* ---------- page curtain on internal navigation ---------- */
-  var curtain=document.querySelector('.curtain');
-  document.querySelectorAll('a[href]').forEach(function(a){
-    var h=a.getAttribute('href');
-    if(!/^[\w-]+\.html(#[\w-]+)?$/.test(h))return;
-    a.addEventListener('click',function(e){
-      if(reduce||!curtain||e.metaKey||e.ctrlKey||e.shiftKey||a.target)return;
-      var target=h.split('#')[0];
-      if(target===here)return;
-      e.preventDefault();
-      try{sessionStorage.setItem('ag-nav','1')}catch(x){}
-      curtain.classList.add('in'); setTimeout(function(){location.href=target},480);
-    });
-  });
-  window.addEventListener('pageshow',function(){if(curtain)curtain.classList.remove('in')});
+  /* page-to-page navigation is handled by router.js (in-place, no curtain) */
 
   /* ---------- reveal fallback (no GSAP) ---------- */
   if(!hasGsap&&'IntersectionObserver' in window&&!reduce){

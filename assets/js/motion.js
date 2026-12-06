@@ -35,9 +35,14 @@
   function init(){
     /* page-enter curtain */
     var curtain=$('.curtain'),fromNav=false;
-    try{fromNav=sessionStorage.getItem('ag-nav')==='1';sessionStorage.removeItem('ag-nav')}catch(e){}
+    try{sessionStorage.removeItem('ag-nav')}catch(e){}
+    fromNav=root.classList.contains('nav-enter');
     if(curtain&&fromNav){
-      gsap.fromTo(curtain,{scaleY:1,transformOrigin:'50% 0%'},{scaleY:0,duration:.9,ease:'expo.inOut',clearProps:'transform,transformOrigin'});
+      var cg=curtain.querySelector('svg');
+      gsap.set(curtain,{scaleY:1,transformOrigin:'50% 0%'});
+      if(cg)gsap.fromTo(cg,{autoAlpha:1},{autoAlpha:0,duration:.25,ease:'power1.out'});
+      gsap.to(curtain,{scaleY:0,duration:.75,ease:'power3.inOut',delay:.05,clearProps:'transform,transformOrigin',
+        onComplete:function(){root.classList.remove('nav-enter');if(cg)gsap.set(cg,{clearProps:'all'})}});
     }
 
     /* scroll progress */
@@ -50,15 +55,12 @@
       var h1w=split($('h1',hero));
       var tl=gsap.timeline({defaults:{ease:EASE},delay:fromNav?.35:0});
       tl.from('.hero .eyebrow',{y:20,autoAlpha:0,duration:.9})
-        .from(h1w,{yPercent:115,rotate:rtl()?-4:4,duration:1.3,stagger:.075},'<.1')
+        .from(h1w,{yPercent:115,opacity:0,rotate:rtl()?-4:4,duration:1.3,stagger:.075},'<.1')
         .from('.hero .lead',{y:28,autoAlpha:0,duration:1.1},'<.45')
         .from('.hero-btns .btn',{y:24,autoAlpha:0,stagger:.1,duration:.9},'<.2')
         .from('.hero-visual .gear-wrap',{scale:.5,rotate:-120,autoAlpha:0,duration:2},0.15)
         .from('.hero-visual .gear-sm',{scale:0,rotate:180,autoAlpha:0,duration:1.6},0.5)
         .from('.hero-visual .robot',{y:140,autoAlpha:0,duration:1.8},0.35)
-        .from('.hero-visual .dim',{scaleX:0,autoAlpha:0,duration:1.2},0.9)
-        .from('.hero-visual .readout',{y:30,autoAlpha:0,duration:1},1.1)
-        .from('.hero-visual .callout',{x:rtl()?-30:30,autoAlpha:0,duration:.9},1.25)
         .from('.hero-stats>div',{y:34,autoAlpha:0,stagger:.09,duration:1},0.9)
         .from('.scroll-cue',{autoAlpha:0,duration:.8},1.6);
       document.documentElement.classList.add('hero-in');
@@ -101,9 +103,10 @@
       var w=split($('h1',ph));
       var t2=gsap.timeline({defaults:{ease:EASE},delay:fromNav?.35:.05});
       t2.from($('.crumbs',ph),{y:14,autoAlpha:0,duration:.8})
-        .from(w,{yPercent:115,duration:1.25,stagger:.07},'<.1')
+        .from(w,{yPercent:115,opacity:0,duration:1.25,stagger:.07},'<.1')
         .from($$('.lead,.btn-row',ph),{y:26,autoAlpha:0,duration:1,stagger:.12},'<.45')
         .from($('.bgimg',ph),{scale:1.25,autoAlpha:0,duration:2.2,ease:'power2.out'},0);
+      document.documentElement.classList.add('hero-in');
       if(DESK)gsap.to($('.bgimg',ph),{yPercent:14,ease:'none',scrollTrigger:{trigger:ph,start:'top top',end:'bottom top',scrub:true}});
     }
 
@@ -111,7 +114,7 @@
     $$('[data-split]').forEach(function(el){
       if(el.closest('.hero')||el.closest('.phero'))return;
       var words=split(el);
-      gsap.from(words,{yPercent:115,duration:1.15,ease:EASE,stagger:.05,scrollTrigger:{trigger:el,start:'top 88%'}});
+      gsap.from(words,{yPercent:115,opacity:0,duration:1.15,ease:EASE,stagger:.05,scrollTrigger:{trigger:el,start:'top 88%'}});
     });
     $$('.eyebrow').forEach(function(el){
       if(el.closest('.hero'))return;
@@ -245,9 +248,19 @@
     window.addEventListener('load',function(){ScrollTrigger.refresh()});
   }
 
-  if(AG.loaderDone())init();
+  /* start motion only once the web fonts are ready: splitting/revealing text in a fallback font and then
+     swapping fonts is what makes headings shake on arrival */
+  var started=false;
+  function start(){if(started)return;started=true;init()}
+  function whenFonts(cb){
+    var done=false,go=function(){if(!done){done=true;cb()}};
+    try{if(document.fonts&&document.fonts.ready)document.fonts.ready.then(go)}catch(e){}
+    setTimeout(go,1200);
+    if(!document.fonts)go();
+  }
+  if(AG.loaderDone())whenFonts(start);
   else{
     /* keep the hero hidden under the loader, then start the intro as it lifts */
-    document.addEventListener('ag:ready',function(){setTimeout(init,100)},{once:true});
+    document.addEventListener('ag:ready',function(){setTimeout(function(){whenFonts(start)},100)},{once:true});
   }
 })();
